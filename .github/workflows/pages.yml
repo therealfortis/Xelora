@@ -32,7 +32,7 @@ jobs:
       - name: Prepare site files
         run: |
           mkdir public
-          cp index.html config.js 404.html google-classroom-icon.png xelora1.png public/
+          cp index.html config.js app.js styles.css 404.html google-classroom-icon.png xelora1.png public/
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

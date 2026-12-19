@@ -1,9 +1,14 @@
 window.XELORA_CONFIG = Object.freeze({
   siteName: "Xelora",
-  siteVersion: "1.0.6",
+  siteVersion: "1.0.6.1",
   classroomName: "Home - Classroom",
   showBlankTabByDefault: true,
   discordInviteUrl: "https://discord.gg/7BfP9upK8M",
+  seasonalEffects: Object.freeze({
+    christmas: true,
+    fall: false,
+    stPatricks: false
+  }),
   defaultGameHost: "nintendoboi22",
   siteIcon: "xelora1.png",
   classroomIcon: "google-classroom-icon.png",

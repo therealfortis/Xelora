@@ -63,6 +63,45 @@
       return `${siteBasePath}/${fileName}`;
     }
 
+    function renderSeasonalEffects() {
+      const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+      const basePath = siteBasePath.replace(/\/+$/, "");
+      const isHomePage = currentPath === (basePath || "/") ||
+        currentPath === `${basePath}/index.html` ||
+        (window.location.protocol === "file:" && currentPath.endsWith("/index.html"));
+      if (!isHomePage || document.body.classList.contains("reduce-motion") ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      const themes = config.seasonalEffects || {};
+      const particleTypes = [];
+      if (themes.christmas) particleTypes.push({ className: "snow", character: "❄" });
+      if (themes.fall) particleTypes.push({ className: "fall-leaf", character: "🍂" });
+      if (themes.stPatricks) particleTypes.push({ className: "green-leaf", character: "🍃" });
+      if (!particleTypes.length) return;
+
+      const effects = document.createElement("div");
+      effects.className = "seasonal-effects";
+      effects.setAttribute("aria-hidden", "true");
+
+      for (let index = 0; index < 28; index += 1) {
+        const type = particleTypes[index % particleTypes.length];
+        const particle = document.createElement("span");
+        particle.className = `seasonal-particle seasonal-particle--${type.className}`;
+        particle.textContent = type.character;
+        particle.style.setProperty("--left", `${Math.random() * 100}%`);
+        particle.style.setProperty("--size", `${12 + Math.random() * 13}px`);
+        particle.style.setProperty("--duration", `${14 + Math.random() * 16}s`);
+        particle.style.setProperty("--delay", `${Math.random() * -30}s`);
+        particle.style.setProperty("--drift", `${Math.random() * 180 - 90}px`);
+        particle.style.setProperty("--spin", `${Math.random() * 720 - 360}deg`);
+        effects.append(particle);
+      }
+
+      document.body.append(effects);
+    }
+
     function renderGames() {
       const query = gameSearch.value.trim().toLowerCase();
       const filteredGames = games.filter((game) =>
@@ -206,6 +245,7 @@
 
     renderGames();
     renderGameRoute();
+    renderSeasonalEffects();
     gameSearch.addEventListener("input", renderGames);
 
     document.querySelector("#open-settings").addEventListener("click", () => {
