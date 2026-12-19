@@ -13,6 +13,8 @@ const publicFiles = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/config.js", ["config.js", "text/javascript; charset=utf-8"]],
+  ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+  ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/xelora1.png", ["xelora1.png", "image/png"]],
   ["/google-classroom-icon.png", ["google-classroom-icon.png", "image/png"]]
 ]);
@@ -197,6 +199,68 @@ async function handleReport(request, response) {
   sendJson(response, 200, { ok: true });
 }
 
+async function handleVisit(request, response) {
+  const webhookUrl = getWebhookUrl();
+  if (!webhookUrl) {
+    sendJson(response, 503, { error: "Visit tracking is not configured on the server yet." });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = await readJsonBody(request);
+  } catch (error) {
+    sendJson(response, error.statusCode || 400, { error: error.message });
+    return;
+  }
+
+  const browser = getBrowserName(request.headers["user-agent"] || "");
+  const timeOnSite = Number.isFinite(payload?.timeOnSiteSeconds)
+    ? formatDuration(payload.timeOnSiteSeconds)
+    : "Unavailable";
+  const totalTimeOnSite = Number.isFinite(payload?.totalTimeOnSiteSeconds)
+    ? formatDuration(payload.totalTimeOnSiteSeconds)
+    : timeOnSite;
+  const page = typeof payload?.page === "string"
+    ? payload.page.slice(0, 500)
+    : "/";
+  const visitedAt = new Date();
+
+  try {
+    const discordResponse = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: "Xelora website visit",
+          description: "A visitor left the website.",
+          color: 0x58b8ff,
+          timestamp: visitedAt.toISOString(),
+          fields: [
+            { name: "Browser", value: browser, inline: true },
+            { name: "This visit", value: timeOnSite, inline: true },
+            { name: "Total time on website", value: totalTimeOnSite, inline: true },
+            { name: "Page", value: page, inline: false },
+            { name: "Visited at (UTC)", value: visitedAt.toISOString(), inline: false }
+          ]
+        }]
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+
+    if (!discordResponse.ok) {
+      sendJson(response, 502, { error: "Discord did not accept the visit notification." });
+      return;
+    }
+
+    sendJson(response, 200, { ok: true });
+  } catch {
+    console.error("Discord visit webhook delivery failed.");
+    sendJson(response, 502, { error: "Could not deliver the visit notification." });
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   let pathname;
   try {
@@ -213,6 +277,16 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     await handleReport(request, response);
+    return;
+  }
+
+  if (pathname === "/api/visit") {
+    if (request.method !== "POST") {
+      response.writeHead(405, { Allow: "POST" });
+      response.end();
+      return;
+    }
+    await handleVisit(request, response);
     return;
   }
 
