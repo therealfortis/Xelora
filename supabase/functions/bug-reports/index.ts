@@ -3,7 +3,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
-const DEFAULT_SITE_VERSION = "1.0.3";
+const submissions = new Map<string, number[]>();
+const REPORT_LIMIT = 5;
+const REPORT_WINDOW_MS = 10 * 60 * 1000;
 
 function jsonResponse(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -22,14 +24,6 @@ function getBrowserName(userAgent: string) {
   return "Unknown";
 }
 
-function formatDuration(seconds: number | null) {
-  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
-    return "Unavailable";
-  }
-  const totalSeconds = Math.floor(seconds);
-  return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
-}
-
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -43,7 +37,7 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: "Report service is not configured." }, 503);
   }
 
-  let payload: { details?: unknown; timeOnSiteSeconds?: unknown; siteVersion?: unknown };
+  let payload: { details?: unknown };
   try {
     payload = await request.json();
   } catch {
@@ -75,18 +69,19 @@ Deno.serve(async (request: Request) => {
     request.headers.get("cf-connecting-ip") ||
     "Unavailable"
   ).slice(0, 100);
+  const now = Date.now();
+  const recent = (submissions.get(ipAddress) || []).filter(
+    (timestamp) => now - timestamp < REPORT_WINDOW_MS
+  );
+  if (recent.length >= REPORT_LIMIT) {
+    submissions.set(ipAddress, recent);
+    return jsonResponse({ error: "Too many reports. Please try again later." }, 429);
+  }
+  recent.push(now);
+  submissions.set(ipAddress, recent);
+
   const browser = getBrowserName(request.headers.get("user-agent") || "");
-  const requestedDuration = payload.timeOnSiteSeconds;
-  const timeOnSiteSeconds =
-    typeof requestedDuration === "number" && Number.isFinite(requestedDuration)
-      ? requestedDuration
-      : null;
-  const requestedSiteVersion =
-    typeof payload.siteVersion === "string" ? payload.siteVersion.trim() : "";
-  const siteVersion =
-    requestedSiteVersion && requestedSiteVersion.toLowerCase() !== "unknown"
-      ? requestedSiteVersion.slice(0, 80)
-      : DEFAULT_SITE_VERSION;
+  const siteVersion = (Deno.env.get("SITE_VERSION") || "unknown").slice(0, 80);
   const submittedAt = new Date();
 
   try {
@@ -103,7 +98,6 @@ Deno.serve(async (request: Request) => {
           fields: [
             { name: "IP address", value: ipAddress, inline: true },
             { name: "Browser", value: browser, inline: true },
-            { name: "Time on page", value: formatDuration(timeOnSiteSeconds), inline: true },
             { name: "Site version", value: siteVersion, inline: true },
             { name: "Submitted at (UTC)", value: submittedAt.toISOString() }
           ]

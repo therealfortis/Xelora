@@ -105,12 +105,6 @@ function getBrowserName(userAgent) {
   return "Unknown";
 }
 
-function formatDuration(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "Unavailable";
-  const totalSeconds = Math.floor(seconds);
-  return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
-}
-
 async function handleReport(request, response) {
   const webhookUrl = getWebhookUrl();
   if (!webhookUrl) {
@@ -152,15 +146,7 @@ async function handleReport(request, response) {
   let discordResponse;
   const submittedAt = new Date();
   const browser = getBrowserName(request.headers["user-agent"] || "");
-  const timeOnSite = Number.isFinite(payload.timeOnSiteSeconds)
-    ? formatDuration(payload.timeOnSiteSeconds)
-    : "Unavailable";
-  const requestedSiteVersion = typeof payload.siteVersion === "string"
-    ? payload.siteVersion.trim()
-    : "";
-  const siteVersion = requestedSiteVersion && requestedSiteVersion.toLowerCase() !== "unknown"
-    ? requestedSiteVersion.slice(0, 80)
-    : "1.0.3";
+  const siteVersion = "1.0.6.1";
 
   try {
     discordResponse = await fetch(webhookUrl, {
@@ -176,7 +162,6 @@ async function handleReport(request, response) {
           fields: [
             { name: "IP address", value: ipAddress.slice(0, 100), inline: true },
             { name: "Browser", value: browser, inline: true },
-            { name: "Time on page", value: timeOnSite, inline: true },
             { name: "Site version", value: siteVersion, inline: true },
             { name: "Submitted at (UTC)", value: submittedAt.toISOString() }
           ]
@@ -199,68 +184,6 @@ async function handleReport(request, response) {
   sendJson(response, 200, { ok: true });
 }
 
-async function handleVisit(request, response) {
-  const webhookUrl = getWebhookUrl();
-  if (!webhookUrl) {
-    sendJson(response, 503, { error: "Visit tracking is not configured on the server yet." });
-    return;
-  }
-
-  let payload;
-  try {
-    payload = await readJsonBody(request);
-  } catch (error) {
-    sendJson(response, error.statusCode || 400, { error: error.message });
-    return;
-  }
-
-  const browser = getBrowserName(request.headers["user-agent"] || "");
-  const timeOnSite = Number.isFinite(payload?.timeOnSiteSeconds)
-    ? formatDuration(payload.timeOnSiteSeconds)
-    : "Unavailable";
-  const totalTimeOnSite = Number.isFinite(payload?.totalTimeOnSiteSeconds)
-    ? formatDuration(payload.totalTimeOnSiteSeconds)
-    : timeOnSite;
-  const page = typeof payload?.page === "string"
-    ? payload.page.slice(0, 500)
-    : "/";
-  const visitedAt = new Date();
-
-  try {
-    const discordResponse = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        allowed_mentions: { parse: [] },
-        embeds: [{
-          title: "Xelora website visit",
-          description: "A visitor left the website.",
-          color: 0x58b8ff,
-          timestamp: visitedAt.toISOString(),
-          fields: [
-            { name: "Browser", value: browser, inline: true },
-            { name: "This visit", value: timeOnSite, inline: true },
-            { name: "Total time on website", value: totalTimeOnSite, inline: true },
-            { name: "Page", value: page, inline: false },
-            { name: "Visited at (UTC)", value: visitedAt.toISOString(), inline: false }
-          ]
-        }]
-      }),
-      signal: AbortSignal.timeout(8000)
-    });
-
-    if (!discordResponse.ok) {
-      sendJson(response, 502, { error: "Discord did not accept the visit notification." });
-      return;
-    }
-
-    sendJson(response, 200, { ok: true });
-  } catch {
-    console.error("Discord visit webhook delivery failed.");
-    sendJson(response, 502, { error: "Could not deliver the visit notification." });
-  }
-}
-
 const server = http.createServer(async (request, response) => {
   let pathname;
   try {
@@ -277,16 +200,6 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     await handleReport(request, response);
-    return;
-  }
-
-  if (pathname === "/api/visit") {
-    if (request.method !== "POST") {
-      response.writeHead(405, { Allow: "POST" });
-      response.end();
-      return;
-    }
-    await handleVisit(request, response);
     return;
   }
 
