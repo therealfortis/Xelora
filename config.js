@@ -16,7 +16,6 @@ window.XELORA_CONFIG = Object.freeze({
     publishableKey: "sb_publishable_TDmO5K0VagyFrhyobHc1vA_Upt3Z1BB"
   }),
   games: [
-    { title: "Chess", path: "chess", url: "https://www.chess.com/play", mark: "♟", color: "#769656", direct: true },
     { title: "Basketball Stars", path: "basketball-stars", mark: "🏀", color: "#ef8b45" },
     { title: "Bit Planes", path: "bit-planes", mark: "✈️", color: "#55bfe9" },
     { title: "Block Blast", path: "block-blast", mark: "🧱", color: "#ca70ee" },
